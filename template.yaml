@@ -1,32 +1,263 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
+Description: OnTask classification and integrations API
+
 Parameters:
-  BedrockModelId:
+  BedrockModelArn:
     Type: String
-  BedrockBearerToken:
+    Description: Converse-compatible Bedrock model or inference profile ARN
+    AllowedPattern: 'arn:[a-z0-9-]+:bedrock:[a-z0-9-]+:([0-9]{12})?:[A-Za-z0-9_./:-]+'
+  BedrockProfileResourceArns:
+    Type: CommaDelimitedList
+    Default: ''
+    Description: Additional foundation model or inference profile ARNs required by the chosen profile, if applicable
+    AllowedPattern: '(^$|arn:[a-z0-9-]+:bedrock:[a-z0-9-]*:([0-9]{12})?:[A-Za-z0-9_./:-]+)'
+  ExtensionId:
     Type: String
-    NoEcho: true
-  AgentInvocationToken:
+    Description: Chrome extension ID shown on chrome://extensions
+    AllowedPattern: '[a-p]{32}'
+  CognitoDomainPrefix:
     Type: String
-    NoEcho: true
-    MinLength: 32
-    AllowedPattern: '[A-Za-z0-9_-]+'
+    Description: Available Cognito domain prefix in this AWS region
+    AllowedPattern: '[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?'
+  IntegrationsSecretArn:
+    Type: String
+    Description: Full ARN of the Secrets Manager secret containing the provider OAuth credentials
+    AllowedPattern: 'arn:[a-z0-9-]+:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:[A-Za-z0-9_+=.@/-]+'
+  IntegrationsCallbackBase:
+    Type: String
+    Default: ''
+    Description: HTTPS base URL of an externally mapped custom API domain, if used for OAuth callbacks
+    AllowedPattern: '(^$|https://[a-z0-9.-]+(/[a-zA-Z0-9_.~-]+)*)'
+  ClassifierRequestsPerMinute:
+    Type: String
+    Default: '12'
+    Description: Number of classifications permitted per signed-in user per minute
+    AllowedPattern: '([1-9]|[1-5][0-9]|60)'
+
+Conditions:
+  HasBedrockProfileResources: !Not [!Equals [!Join ['', !Ref BedrockProfileResourceArns], '']]
+
 Resources:
-  OnTaskAgent:
+  OnTaskUsers:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UsernameAttributes: [email]
+      AutoVerifiedAttributes: [email]
+      UsernameConfiguration:
+        CaseSensitive: false
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - Name: verified_email
+            Priority: 1
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 12
+          RequireLowercase: true
+          RequireNumbers: true
+          RequireSymbols: true
+          RequireUppercase: true
+
+  OnTaskUserDomain:
+    Type: AWS::Cognito::UserPoolDomain
+    Properties:
+      Domain: !Ref CognitoDomainPrefix
+      UserPoolId: !Ref OnTaskUsers
+
+  OnTaskExtensionClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref OnTaskUsers
+      GenerateSecret: false
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows: [code]
+      AllowedOAuthScopes: [openid]
+      ExplicitAuthFlows: [ALLOW_REFRESH_TOKEN_AUTH]
+      PreventUserExistenceErrors: ENABLED
+      SupportedIdentityProviders: [COGNITO]
+      CallbackURLs:
+        - !Sub 'https://${ExtensionId}.chromiumapp.org/ontask-auth'
+      LogoutURLs:
+        - !Sub 'https://${ExtensionId}.chromiumapp.org/ontask-auth'
+
+  OnTaskApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: '$default'
+      DefinitionBody:
+        openapi: '3.0.1'
+        info:
+          title: OnTask API
+          version: '1.0'
+        paths: {}
+      CorsConfiguration:
+        AllowOrigins:
+          - !Sub 'chrome-extension://${ExtensionId}'
+        AllowHeaders: [authorization, content-type]
+        AllowMethods: [GET, POST, DELETE, OPTIONS]
+      Auth:
+        DefaultAuthorizer: OnTaskAccessToken
+        Authorizers:
+          OnTaskAccessToken:
+            IdentitySource: '$request.header.Authorization'
+            AuthorizationScopes: [openid]
+            JwtConfiguration:
+              issuer: !Sub 'https://cognito-idp.${AWS::Region}.${AWS::URLSuffix}/${OnTaskUsers}'
+              audience: [!Ref OnTaskExtensionClient]
+      DefaultRouteSettings:
+        ThrottlingRateLimit: 20
+        ThrottlingBurstLimit: 40
+      RouteSettings:
+        'POST /classify':
+          ThrottlingRateLimit: 5
+          ThrottlingBurstLimit: 10
+
+  ClassifierRateTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
+
+  Classifier:
     Type: AWS::Serverless::Function
     Properties:
       Runtime: python3.13
-      Handler: lambda_handler.handler
-      CodeUri: .lambda-source/
-      Timeout: 27
-      ReservedConcurrentExecutions: 2
-      FunctionUrlConfig:
-        AuthType: NONE
+      Handler: handler.handler
+      CodeUri: classifier/
+      Timeout: 25
+      ReservedConcurrentExecutions: 10
       Environment:
         Variables:
-          BEDROCK_MODEL_ID: !Ref BedrockModelId
-          AWS_BEARER_TOKEN_BEDROCK: !Ref BedrockBearerToken
-          ONTASK_AGENT_TOKEN: !Ref AgentInvocationToken
+          BEDROCK_MODEL_ARN: !Ref BedrockModelArn
+          CLASSIFIER_RATE_TABLE: !Ref ClassifierRateTable
+          CLASSIFIER_REQUESTS_PER_MINUTE: !Ref ClassifierRequestsPerMinute
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: bedrock:InvokeModel
+              Resource:
+                - !Ref BedrockModelArn
+                - !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:project/default'
+            - !If
+              - HasBedrockProfileResources
+              - Effect: Allow
+                Action: bedrock:InvokeModel
+                Resource: !Ref BedrockProfileResourceArns
+                Condition:
+                  ArnEquals:
+                    'bedrock:InferenceProfileArn': !Ref BedrockModelArn
+              - !Ref AWS::NoValue
+            - Effect: Allow
+              Action: dynamodb:UpdateItem
+              Resource: !GetAtt ClassifierRateTable.Arn
+      Events:
+        Classify:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref OnTaskApi
+            Method: POST
+            Path: /classify
+            PayloadFormatVersion: '2.0'
+
+  IntegrationsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
+      SSESpecification:
+        SSEEnabled: true
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+
+  Integrations:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs22.x
+      Handler: handler.handler
+      CodeUri: integrations/
+      Timeout: 28
+      Environment:
+        Variables:
+          INTEGRATIONS_TABLE: !Ref IntegrationsTable
+          INTEGRATIONS_SECRET_ARN: !Ref IntegrationsSecretArn
+          INTEGRATIONS_CALLBACK_BASE: !Ref IntegrationsCallbackBase
+          INTEGRATIONS_EXTENSION_REDIRECT: !Sub 'https://${ExtensionId}.chromiumapp.org/integration'
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:PutItem
+                - dynamodb:DeleteItem
+                - dynamodb:UpdateItem
+              Resource: !GetAtt IntegrationsTable.Arn
+            - Effect: Allow
+              Action: secretsmanager:GetSecretValue
+              Resource: !Ref IntegrationsSecretArn
+      Events:
+        ListIntegrations:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref OnTaskApi
+            Method: GET
+            Path: /integrations
+        ConnectProvider:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref OnTaskApi
+            Method: POST
+            Path: /integrations/{provider}/connect
+        ProviderCallback:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref OnTaskApi
+            Method: GET
+            Path: /integrations/{provider}/callback
+            Auth:
+              Authorizer: NONE
+        CompleteConnection:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref OnTaskApi
+            Method: POST
+            Path: /integrations/{provider}/complete
+        DisconnectProvider:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref OnTaskApi
+            Method: DELETE
+            Path: /integrations/{provider}
+        ImportTasks:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref OnTaskApi
+            Method: GET
+            Path: /integrations/{provider}/tasks
+
 Outputs:
-  AgentUrl:
-    Value: !GetAtt OnTaskAgentUrl.FunctionUrl
+  OnTaskApiUrl:
+    Value: !Sub 'https://${OnTaskApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}'
+  CognitoUserPoolId:
+    Value: !Ref OnTaskUsers
+  CognitoClientId:
+    Value: !Ref OnTaskExtensionClient
+  CognitoDomainUrl:
+    Value: !Sub 'https://${OnTaskUserDomain}.auth.${AWS::Region}.amazoncognito.com'
+  CognitoRedirectUrl:
+    Value: !Sub 'https://${ExtensionId}.chromiumapp.org/ontask-auth'

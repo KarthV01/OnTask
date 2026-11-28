@@ -1,2 +1,5 @@
 /.env
 /.env.*
+/.lambda-source/
+/.aws-sam/
+__pycache__/

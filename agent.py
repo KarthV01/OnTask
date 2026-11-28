@@ -10,7 +10,7 @@ from urllib.request import Request, urlopen
 from dotenv import load_dotenv
 
 
-def generate_text(prompt: str) -> str:
+def generate_text(prompt: str, *, timeout: float = 60) -> str:
     """Send a prompt to the model configured for OnTask."""
     load_dotenv(Path(__file__).with_name('.env'))
     token = os.environ.get('AWS_BEARER_TOKEN_BEDROCK', '').strip()
@@ -32,7 +32,7 @@ def generate_text(prompt: str) -> str:
         method='POST',
     )
     try:
-        with urlopen(request, timeout=60) as response:
+        with urlopen(request, timeout=timeout) as response:
             result = json.load(response)
     except HTTPError as error:
         raise RuntimeError(f'Bedrock request failed (HTTP {error.code}).') from error

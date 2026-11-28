@@ -1,5 +1,7 @@
 # Google Calendar and Notion OAuth
 
+This document covers the standalone local OAuth scaffold. For the extension's deployed account linking and task import, follow the [AWS deployment guide](aws-deployment.md).
+
 Use Node.js 22 or later. Add these values to the project root's ignored `.env` alongside the existing settings. Use the OAuth client IDs and secrets from each provider. Each user's access and refresh tokens come from the callback exchange.
 
 ```dotenv

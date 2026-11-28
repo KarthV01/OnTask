@@ -74,7 +74,9 @@ async function enforce(tabId: number, visit: Visit) {
   let shouldBlock = assessment.decision === "distracting";
   if (assessment.eligible) {
     const result = await classify(url.hostname, assessment.context);
-    const threshold = assessment.context.strictness === "high" ? 0.8 : 0.9;
+    const { strictness, deadline_hours } = assessment.context;
+    const urgent = deadline_hours !== null && deadline_hours <= 24;
+    const threshold = strictness === "high" || urgent ? 0.8 : 0.9;
     shouldBlock = result?.decision === "BLOCK" && result.confidence >= threshold;
   }
   if (!shouldBlock || visits.get(tabId) !== visit) return;

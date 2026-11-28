@@ -14,7 +14,7 @@ export function parseSites(input: string): string[] {
     } catch {
       // Report invalid URLs and invalid domains with the same message.
     }
-      throw new Error(`Enter a valid website for “${entry}”.`);
+    throw new Error(`Enter a valid website for “${entry}”.`);
   });
   return [...new Set(sites)];
 }

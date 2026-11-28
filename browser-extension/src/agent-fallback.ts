@@ -20,6 +20,7 @@ export async function checkNavigation(
   }
 
   const context = await getContext?.();
+  if (getContext && !context) return;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 28_000);
   try {

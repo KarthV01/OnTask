@@ -1,0 +1,13 @@
+{
+  "name": "ontask-browser-extension",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "tsc && node build.mjs",
+    "test": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.0.287",
+    "typescript": "^5.9.3"
+  }
+}

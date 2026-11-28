@@ -4,6 +4,8 @@ OnTask is a local-first browser extension for staying focused on your current ta
 
 ## Run locally
 
+Use Node.js 24 for the extension build.
+
 ```powershell
 cd browser-extension
 npm ci
@@ -11,7 +13,7 @@ npm test
 npm run build
 ```
 
-Load the build as an unpacked extension in Chrome or Edge. Open the extension settings to add tasks, set a deadline, and manage the block list. Local focus features work without any environment variables.
+Load `browser-extension/dist/chrome-mv3` as an unpacked extension in Chrome or Edge. Open the extension settings to add tasks, set a deadline, and manage the block list. Local focus features work without any environment variables.
 
 ## How a decision is made
 

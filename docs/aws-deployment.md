@@ -14,6 +14,23 @@ For public Google OAuth verification, map an API Gateway custom domain you own a
 
 Keep account-level Bedrock model invocation logging disabled in the deployment region if inference inputs and outputs should stay out of AWS logs. The OnTask stack does not change that account-wide setting.
 
+### GPT-6 Luna
+
+In `us-east-1`, look up the US inference profile and its destination models.
+
+```powershell
+aws bedrock get-inference-profile --region us-east-1 --inference-profile-identifier us.openai.gpt-6-luna
+```
+
+Use `inferenceProfileArn` as `BedrockModelArn` and the comma-separated `models[].modelArn` values as `BedrockProfileResourceArns`. Luna uses strict structured output. Initial schema compilation can take about 90 seconds, and Bedrock caches the schema for 24 hours. Warm it with synthetic input before a live smoke test using Python 3.13 and AWS credentials allowed to invoke the profile.
+
+```powershell
+python -m pip install -r classifier/requirements.txt
+python -m classifier.warmup <PROFILE_ARN>
+```
+
+The extension lets ambiguous pages through when cloud classification times out. [GPT-6 Luna on Bedrock](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-openai-gpt-6-luna.html) · [Bedrock structured outputs](https://docs.aws.amazon.com/bedrock/latest/userguide/structured-output.html)
+
 Secrets Manager JSON keys
 
 ```json

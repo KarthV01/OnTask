@@ -4,7 +4,11 @@
   "version": "0.1.0",
   "description": "Block distracting websites with a simple site list.",
   "minimum_chrome_version": "101",
-  "permissions": ["declarativeNetRequest"],
+  "permissions": ["declarativeNetRequest", "storage", "webNavigation"],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
   "host_permissions": ["http://*/*", "https://*/*"],
   "action": {
     "default_title": "OnTask Site Blocker",

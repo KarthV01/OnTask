@@ -17,16 +17,14 @@ function loadCache() {
   return cache;
 }
 
-async function requestClassification(endpoint: URL, context: DecisionContext) {
-  const token = await getAccessToken();
-  if (!token) return;
+async function requestClassification(endpoint: URL, context: DecisionContext, token: string) {
   const response = await fetch(endpoint, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: JSON.stringify(context),
     credentials: "omit",
     redirect: "error",
-    signal: AbortSignal.timeout(12_000),
+    signal: AbortSignal.timeout(24_000),
   });
   if (!response.ok) return;
   const data: unknown = await response.json();
@@ -43,6 +41,8 @@ export async function classify(hostname: string, context: DecisionContext) {
   if (!base) return;
   const endpoint = new URL(base.replace(/\/$/, "") + "/classify");
   if (endpoint.protocol !== "https:") return;
+  const token = await getAccessToken().catch(() => undefined);
+  if (!token) return;
   const input = new TextEncoder().encode(JSON.stringify([endpoint.href, hostname, context]));
   const digest = await crypto.subtle.digest("SHA-256", input);
   const key = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -52,7 +52,7 @@ export async function classify(hostname: string, context: DecisionContext) {
   decisions.delete(key);
   const existing = pending.get(key);
   if (existing || pending.size >= 3) return existing;
-  const request = requestClassification(endpoint, context).then((result) => {
+  const request = requestClassification(endpoint, context, token).then((result) => {
     if (result) {
       const oldest = decisions.keys().next();
       if (decisions.size >= 100 && !oldest.done) decisions.delete(oldest.value);

@@ -8,7 +8,11 @@ OnTask runs as a Manifest V3 extension. Tasks, settings, focus time, reminders, 
 2. Choose the AWS region, an available Cognito domain prefix, and the ARN of a Converse-compatible Bedrock model or inference profile enabled for the AWS account. For a cross-region profile, include the supporting resource ARNs in `BedrockProfileResourceArns`. [Bedrock model availability](https://docs.aws.amazon.com/bedrock/latest/userguide/foundation-models-reference.html)
 3. Create an AWS Secrets Manager secret in that region with the provider credentials shown below. Use the default Secrets Manager key unless you also update the Lambda role for your customer-managed key.
 4. Run `sam validate --lint`, `sam build`, and `sam deploy --guided` from the repository root. Provide `BedrockModelArn`, `ExtensionId`, `CognitoDomainPrefix`, and `IntegrationsSecretArn`. The deploy command needs AWS credentials with access to the target account. The classifier uses its IAM role to invoke Bedrock.
-5. Register the API's provider callback URLs in Google Cloud and Notion. Enable the Calendar API, use a Google web OAuth client and add pilot test users if the Google app is in testing. Give the Notion integration read capabilities and invite it to the relevant content. If you update the OAuth client credentials after registering callbacks, update the Secrets Manager value.
+5. Register the API's provider callback URLs in Google Cloud and Notion. Enable the Calendar API, use a Google web OAuth client and add pilot test users if the Google app is in testing. Give the Notion integration read capabilities and share the relevant content when connecting. If you update the OAuth client credentials after registering callbacks, update the Secrets Manager value.
+
+For public Google OAuth verification, map an API Gateway custom domain you own and set `IntegrationsCallbackBase` to its HTTPS base URL. Host the app description and privacy policy on your verified domain. [Google OAuth verification requirements](https://developers.google.com/identity/protocols/oauth2/production-readiness/policy-compliance)
+
+Keep account-level Bedrock model invocation logging disabled in the deployment region if inference inputs and outputs should stay out of AWS logs. The OnTask stack does not change that account-wide setting.
 
 Secrets Manager JSON keys
 
@@ -25,7 +29,7 @@ Provider callbacks
 
 | Provider | URL |
 | --- | --- |
-| Google Calendar | `<API URL>/integrations/google-calendar/callback` |
+| Google Calendar | `<API URL>/integrations/google/callback` |
 | Notion | `<API URL>/integrations/notion/callback` |
 
 ## Configure the extension build

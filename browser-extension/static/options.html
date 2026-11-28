@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Site Blocker Settings | OnTask</title>
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="options.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <p class="brand">OnTask</p>
+      <h1>Site blocker settings</h1>
+    </header>
+    <form id="settings">
+      <fieldset>
+        <legend>Block list</legend>
+        <label for="sites">Which sites should OnTask block?</label>
+        <p id="instructions">Enter one website per line. Each entry blocks the entire site and its subdomains.</p>
+        <textarea id="sites" rows="9" placeholder="example.com" aria-describedby="instructions" spellcheck="false" disabled></textarea>
+      </fieldset>
+      <footer>
+        <button id="save" disabled>Save changes</button>
+        <span id="status" role="status"></span>
+      </footer>
+    </form>
+  </main>
+</body>
+</html>
